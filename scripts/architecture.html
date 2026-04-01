@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code 架构图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0a0a0f;
+    color: #e0e0e0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 40px 20px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 2.2em;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #f97316, #ec4899, #8b5cf6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: -0.5px;
+  }
+  .subtitle {
+    text-align: center;
+    color: #888;
+    font-size: 0.95em;
+    margin-bottom: 50px;
+  }
+
+  /* Layer */
+  .layer {
+    position: relative;
+    margin-bottom: 24px;
+    border-radius: 16px;
+    padding: 24px 28px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .layer-label {
+    position: absolute;
+    top: -12px;
+    left: 28px;
+    background: #0a0a0f;
+    padding: 2px 12px;
+    font-size: 0.75em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    border-radius: 4px;
+  }
+
+  /* Colors per layer */
+  .layer-entry    { background: rgba(249,115,22,0.06); border-color: rgba(249,115,22,0.15); }
+  .layer-entry .layer-label { color: #f97316; }
+
+  .layer-core     { background: rgba(139,92,246,0.06); border-color: rgba(139,92,246,0.15); }
+  .layer-core .layer-label { color: #8b5cf6; }
+
+  .layer-tool     { background: rgba(59,130,246,0.06); border-color: rgba(59,130,246,0.15); }
+  .layer-tool .layer-label { color: #3b82f6; }
+
+  .layer-perm     { background: rgba(234,179,8,0.06); border-color: rgba(234,179,8,0.15); }
+  .layer-perm .layer-label { color: #eab308; }
+
+  .layer-state    { background: rgba(16,185,129,0.06); border-color: rgba(16,185,129,0.15); }
+  .layer-state .layer-label { color: #10b981; }
+
+  .layer-ext      { background: rgba(236,72,153,0.06); border-color: rgba(236,72,153,0.15); }
+  .layer-ext .layer-label { color: #ec4899; }
+
+  .layer-ui       { background: rgba(6,182,212,0.06); border-color: rgba(6,182,212,0.15); }
+  .layer-ui .layer-label { color: #06b6d4; }
+
+  /* Boxes */
+  .box-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .box {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 14px 18px;
+    flex: 1;
+    min-width: 140px;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .box:hover {
+    background: rgba(255,255,255,0.07);
+    border-color: rgba(255,255,255,0.15);
+    transform: translateY(-1px);
+  }
+  .box h3 {
+    font-size: 0.85em;
+    font-weight: 600;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .box p {
+    font-size: 0.72em;
+    color: #999;
+    line-height: 1.5;
+  }
+  .box code {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 0.68em;
+    background: rgba(255,255,255,0.06);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #ccc;
+  }
+
+  /* Specific widths */
+  .w2 { flex: 2; min-width: 200px; }
+  .w3 { flex: 3; min-width: 280px; }
+  .w-half { flex: 0 0 calc(50% - 6px); }
+
+  /* Tool grid */
+  .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .tool-item {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(59,130,246,0.12);
+    border-radius: 8px;
+    padding: 10px 14px;
+    text-align: center;
+    font-size: 0.78em;
+    font-weight: 500;
+    color: #93c5fd;
+    transition: all 0.2s;
+  }
+  .tool-item:hover {
+    background: rgba(59,130,246,0.1);
+    border-color: rgba(59,130,246,0.3);
+    transform: scale(1.03);
+  }
+  .tool-item .tool-type {
+    display: block;
+    font-size: 0.7em;
+    color: #666;
+    margin-top: 3px;
+  }
+
+  /* Flow arrows */
+  .flow-arrow {
+    text-align: center;
+    padding: 6px 0;
+    color: #555;
+    font-size: 1.4em;
+    line-height: 1;
+  }
+  .flow-arrow span {
+    display: inline-block;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 0.8; }
+  }
+
+  /* Architecture flow */
+  .arch-flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 20px 0;
+    flex-wrap: wrap;
+  }
+  .arch-flow-item {
+    background: rgba(139,92,246,0.1);
+    border: 1px solid rgba(139,92,246,0.2);
+    border-radius: 10px;
+    padding: 12px 20px;
+    text-align: center;
+    font-size: 0.8em;
+    font-weight: 500;
+    min-width: 100px;
+  }
+  .arch-flow-item code {
+    display: block;
+    font-size: 0.75em;
+    color: #a78bfa;
+    margin-top: 4px;
+  }
+  .arch-flow-arrow {
+    color: #555;
+    font-size: 1.2em;
+  }
+
+  /* Permission flow */
+  .perm-flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 16px 0;
+  }
+  .perm-step {
+    background: rgba(234,179,8,0.08);
+    border: 1px solid rgba(234,179,8,0.2);
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 0.75em;
+    font-weight: 500;
+    color: #fbbf24;
+  }
+  .perm-arrow {
+    color: #555;
+    font-size: 0.9em;
+  }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    justify-content: center;
+    margin-top: 40px;
+    padding: 20px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75em;
+    color: #888;
+  }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  /* Philosophy */
+  .philosophy {
+    margin-top: 40px;
+    padding: 24px 28px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .philosophy h2 {
+    font-size: 1em;
+    margin-bottom: 16px;
+    color: #aaa;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .philosophy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .philosophy-item {
+    padding: 12px 0;
+  }
+  .philosophy-item h4 {
+    font-size: 0.82em;
+    color: #ddd;
+    margin-bottom: 4px;
+  }
+  .philosophy-item p {
+    font-size: 0.72em;
+    color: #888;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>Claude Code Architecture</h1>
+  <p class="subtitle">51.3 万行 TypeScript / React + Ink 终端 AI Agent 框架 &mdash; 源码架构全景</p>
+
+  <!-- ==================== ENTRY LAYER ==================== -->
+  <div class="layer layer-entry">
+    <span class="layer-label">Entry Layer &middot; 入口层</span>
+    <div class="box-row">
+      <div class="box">
+        <h3>&#x1f4bb; CLI 终端</h3>
+        <p>命令行入口<br><code>main.tsx</code></p>
+        <p style="margin-top:6px">Commander.js 参数解析<br>子命令: /help, /commit, /model ...</p>
+      </div>
+      <div class="box">
+        <h3>&#x1f310; SDK / Headless</h3>
+        <p>非交互模式<br><code>QueryEngine.ts</code></p>
+        <p style="margin-top:6px">Agent SDK 集成<br>CI/CD 管道调用</p>
+      </div>
+      <div class="box">
+        <h3>&#x1f9e9; IDE Extension</h3>
+        <p>VS Code / JetBrains<br><code>bridge/</code></p>
+        <p style="margin-top:6px">SSE-IDE 传输协议<br>双向消息桥接</p>
+      </div>
+      <div class="box">
+        <h3>&#x1f4f1; Desktop App</h3>
+        <p>macOS / Windows<br>Web App</p>
+        <p style="margin-top:6px">claude.ai/code<br>原生集成</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC;</span></div>
+
+  <!-- ==================== BOOTSTRAP ==================== -->
+  <div class="layer layer-core">
+    <span class="layer-label">Bootstrap &middot; 引导层</span>
+    <div class="box-row">
+      <div class="box w2">
+        <h3>&#x2699;&#xfe0f; setup.ts</h3>
+        <p>环境初始化流程</p>
+        <p style="margin-top:6px">
+          Node 版本检查 &rarr; Session 切换 &rarr; UDS 消息服务启动 &rarr;
+          Git Root 发现 &rarr; 目录遍历 &rarr; Hook 配置快照 &rarr;
+          Worktree 设置 &rarr; 会话存储初始化
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f504; Feature Flags</h3>
+        <p><code>feature('COORDINATOR_MODE')</code></p>
+        <p style="margin-top:6px">
+          编译级条件包含 (DCE)<br>
+          同一代码库 &rarr; 多种产品形态
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f510; Auth & Config</h3>
+        <p>认证与配置加载</p>
+        <p style="margin-top:6px">
+          Keychain 预取 &rarr; OAuth<br>
+          MDM 设备管理 &rarr; 远程策略
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC;</span></div>
+
+  <!-- ==================== CORE LOOP ==================== -->
+  <div class="layer layer-core">
+    <span class="layer-label">Core Loop &middot; 核心循环</span>
+
+    <!-- REPL Flow Diagram -->
+    <div class="arch-flow">
+      <div class="arch-flow-item">
+        User Input
+        <code>processUserInput</code>
+      </div>
+      <div class="arch-flow-arrow">&#x2192;</div>
+      <div class="arch-flow-item">
+        Build Context
+        <code>getSystemContext</code>
+      </div>
+      <div class="arch-flow-arrow">&#x2192;</div>
+      <div class="arch-flow-item" style="border-color: rgba(139,92,246,0.4); background: rgba(139,92,246,0.15);">
+        Claude API
+        <code>query.ts</code>
+      </div>
+      <div class="arch-flow-arrow">&#x2192;</div>
+      <div class="arch-flow-item">
+        Parse Response
+        <code>streamEvent</code>
+      </div>
+      <div class="arch-flow-arrow">&#x2192;</div>
+      <div class="arch-flow-item">
+        Tool Call?
+        <code>tool_use block</code>
+      </div>
+    </div>
+
+    <div style="text-align:center; padding: 8px 0; color: #666; font-size: 0.75em;">
+      &#x21BB; 如果是 tool_use &rarr; 权限检查 &rarr; 执行工具 &rarr; 结果回传 &rarr; 回到 Claude API &nbsp;&nbsp;|&nbsp;&nbsp;
+      如果是 text &rarr; 渲染输出 &rarr; 等待用户输入
+    </div>
+
+    <div class="box-row" style="margin-top: 12px;">
+      <div class="box">
+        <h3>&#x1f4cb; Message Types</h3>
+        <p>
+          <code>UserMessage</code> &middot;
+          <code>AssistantMessage</code> &middot;
+          <code>SystemMessage</code><br>
+          <code>ToolResultMessage</code> &middot;
+          <code>AttachmentMessage</code><br>
+          <code>ProgressMessage</code> &middot;
+          <code>TombstoneMessage</code>
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f9e0; Auto Compact</h3>
+        <p>
+          Token 接近窗口限制时自动压缩<br>
+          <code>autoCompact.ts</code> &middot;
+          保留关键决策 &middot; 摘要历史<br>
+          Tombstone 机制 &mdash; 元数据保留
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x26a1; Speculation</h3>
+        <p>
+          推测执行 &mdash; 工具执行期间<br>
+          预测性提前执行下一轮<br>
+          <code>SpeculationState</code> &middot; 节省等待时间
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC;</span></div>
+
+  <!-- ==================== TOOL SYSTEM ==================== -->
+  <div class="layer layer-tool">
+    <span class="layer-label">Tool System &middot; 工具系统 &mdash; 45+ Tools</span>
+
+    <div class="tool-grid">
+      <div class="tool-item">BashTool<span class="tool-type">命令执行</span></div>
+      <div class="tool-item">FileReadTool<span class="tool-type">文件读取</span></div>
+      <div class="tool-item">FileEditTool<span class="tool-type">文件编辑</span></div>
+      <div class="tool-item">FileWriteTool<span class="tool-type">文件写入</span></div>
+      <div class="tool-item">GlobTool<span class="tool-type">文件搜索</span></div>
+      <div class="tool-item">GrepTool<span class="tool-type">内容搜索</span></div>
+      <div class="tool-item">AgentTool<span class="tool-type">子 Agent</span></div>
+      <div class="tool-item">WebFetchTool<span class="tool-type">URL 抓取</span></div>
+      <div class="tool-item">WebSearchTool<span class="tool-type">Web 搜索</span></div>
+      <div class="tool-item">AskUserTool<span class="tool-type">用户交互</span></div>
+      <div class="tool-item">MCPTool<span class="tool-type">MCP 扩展</span></div>
+      <div class="tool-item">SkillTool<span class="tool-type">技能调用</span></div>
+      <div class="tool-item">LSPTool<span class="tool-type">语言服务</span></div>
+      <div class="tool-item">NotebookEdit<span class="tool-type">Jupyter</span></div>
+      <div class="tool-item">TodoWrite<span class="tool-type">任务列表</span></div>
+      <div class="tool-item">TaskCreate<span class="tool-type">任务创建</span></div>
+      <div class="tool-item">TaskUpdate<span class="tool-type">任务更新</span></div>
+      <div class="tool-item">TeamCreate<span class="tool-type">团队创建</span></div>
+      <div class="tool-item">SendMessage<span class="tool-type">Agent 通信</span></div>
+      <div class="tool-item">EnterPlanMode<span class="tool-type">规划模式</span></div>
+      <div class="tool-item">EnterWorktree<span class="tool-type">工作树隔离</span></div>
+      <div class="tool-item">ConfigTool<span class="tool-type">配置管理</span></div>
+      <div class="tool-item">CronCreate<span class="tool-type">定时任务</span></div>
+      <div class="tool-item">ToolSearch<span class="tool-type">工具发现</span></div>
+    </div>
+
+    <div style="margin-top: 16px;">
+      <div class="box">
+        <h3>Tool Interface &middot; 统一工具接口</h3>
+        <p>
+          每个工具实现完整的生命周期:
+          <code>prompt()</code> &rarr;
+          <code>validateInput()</code> &rarr;
+          <code>checkPermissions()</code> &rarr;
+          <code>call()</code> &rarr;
+          <code>onProgress</code> &rarr;
+          <code>isConcurrencySafe()</code> &middot;
+          <code>isReadOnly()</code> &middot;
+          <code>isDestructive()</code> &middot;
+          <code>interruptBehavior()</code>
+        </p>
+        <p style="margin-top:6px">
+          <strong>核心设计:</strong> 内置工具 / MCP 外部工具 / Skill / Agent 全部统一在同一个 <code>Tool</code> 接口下
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC; &nbsp; &#x25B2;</span></div>
+
+  <!-- ==================== PERMISSION ==================== -->
+  <div class="layer layer-perm">
+    <span class="layer-label">Permission System &middot; 多层权限防护</span>
+
+    <div class="perm-flow">
+      <div class="perm-step">1. validateInput()</div>
+      <div class="perm-arrow">&#x2192;</div>
+      <div class="perm-step">2. checkPermissions()</div>
+      <div class="perm-arrow">&#x2192;</div>
+      <div class="perm-step">3. PreToolUse Hooks</div>
+      <div class="perm-arrow">&#x2192;</div>
+      <div class="perm-step">4. canUseTool()</div>
+      <div class="perm-arrow">&#x2192;</div>
+      <div class="perm-step">5. &#x1f464; 用户确认</div>
+      <div class="perm-arrow">&#x2192;</div>
+      <div class="perm-step">6. 执行 + PostToolUse Hook</div>
+    </div>
+
+    <div class="box-row" style="margin-top: 12px;">
+      <div class="box">
+        <h3>Permission Modes</h3>
+        <p>
+          <code>default</code> &mdash; 每次询问<br>
+          <code>plan</code> &mdash; 只规划不执行<br>
+          <code>acceptEdits</code> &mdash; 自动接受编辑<br>
+          <code>auto</code> &mdash; AI 自动判断<br>
+          <code>bypass</code> &mdash; 完全信任
+        </p>
+      </div>
+      <div class="box">
+        <h3>Permission Rules</h3>
+        <p>
+          <code>always-allow</code> &middot;
+          <code>always-deny</code> &middot;
+          <code>always-ask</code><br>
+          按 Source 分层: user / project / enterprise / managed<br>
+          通配符匹配: <code>Bash(git *)</code>
+        </p>
+      </div>
+      <div class="box">
+        <h3>Sandbox</h3>
+        <p>
+          <code>SandboxManager</code><br>
+          文件系统读写限制<br>
+          网络访问控制<br>
+          工作目录边界检查
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC; &nbsp; &#x25B2;</span></div>
+
+  <!-- ==================== STATE / CONTEXT / MEMORY ==================== -->
+  <div class="layer layer-state">
+    <span class="layer-label">State &middot; Context &middot; Memory</span>
+    <div class="box-row">
+      <div class="box w3">
+        <h3>&#x1f4be; State Management</h3>
+        <p>
+          自定义 React Store (类 Zustand) &middot;
+          <code>DeepImmutable</code> 不可变状态<br>
+          <code>AppStateProvider</code> &rarr; React Context &rarr; <code>useAppState()</code>
+        </p>
+        <p style="margin-top:8px; color:#6ee7b7;">
+          <strong>AppState 包含:</strong><br>
+          settings &middot; messages &middot; taskStates &middot; notifications<br>
+          toolPermissionContext &middot; speculationState &middot; todoList<br>
+          expandedView &middot; agents &middot; mcpClients
+        </p>
+      </div>
+      <div class="box w3">
+        <h3>&#x1f4d6; Context System</h3>
+        <p>
+          每次查询动态构建，Memoize 缓存<br>
+          <code>getSystemContext()</code> &mdash; git status, cache breaker<br>
+          <code>getUserContext()</code> &mdash; CLAUDE.md, 日期
+        </p>
+        <p style="margin-top:8px; color:#6ee7b7;">
+          <strong>CLAUDE.md 分层加载:</strong><br>
+          Managed &rarr; User (~/.claude/) &rarr; Project (CLAUDE.md)<br>
+          &rarr; Local (CLAUDE.local.md) &rarr; .claude/rules/*.md<br>
+          <em>越近优先级越高</em>
+        </p>
+      </div>
+      <div class="box w3">
+        <h3>&#x1f9e0; Memory System</h3>
+        <p>
+          持久化跨会话记忆<br>
+          <code>MEMORY.md</code> &mdash; 200 行 / 25KB 上限<br>
+          <code>memdir/</code> &mdash; 自动记忆管理
+        </p>
+        <p style="margin-top:8px; color:#6ee7b7;">
+          <strong>记忆类型:</strong><br>
+          user &middot; feedback &middot; project &middot; reference<br>
+          <em>只记忆不可从代码推导的知识</em>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC; &nbsp; &#x25B2;</span></div>
+
+  <!-- ==================== EXTENSION ==================== -->
+  <div class="layer layer-ext">
+    <span class="layer-label">Extension Layer &middot; 扩展层</span>
+    <div class="box-row">
+      <div class="box">
+        <h3>&#x1f517; MCP Protocol</h3>
+        <p>
+          Model Context Protocol 客户端<br>
+          <code>services/mcp/</code>
+        </p>
+        <p style="margin-top:6px">
+          传输: stdio / sse / http / ws / sdk<br>
+          OAuth 认证 &middot; IDE 集成<br>
+          动态工具注册 &middot; 资源发现
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f50c; Plugins</h3>
+        <p>
+          插件系统<br>
+          <code>plugins/</code>
+        </p>
+        <p style="margin-top:6px">
+          内置插件 <code>initBuiltinPlugins()</code><br>
+          插件加载器 &middot; 变更检测<br>
+          Hint 推荐 &middot; 热加载
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x2728; Skills</h3>
+        <p>
+          技能系统<br>
+          <code>skills/</code>
+        </p>
+        <p style="margin-top:6px">
+          内置技能 <code>initBundledSkills()</code><br>
+          Slash 命令映射<br>
+          技能搜索 &middot; 变更检测
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f516; Hooks</h3>
+        <p>
+          生命周期钩子<br>
+          <code>utils/hooks.ts</code>
+        </p>
+        <p style="margin-top:6px">
+          PreToolUse / PostToolUse<br>
+          SessionStart / PreCompact<br>
+          Notification / UserPromptSubmit
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC; &nbsp; &#x25B2;</span></div>
+
+  <!-- ==================== MULTI-AGENT ==================== -->
+  <div class="layer layer-core">
+    <span class="layer-label">Multi-Agent &middot; 多智能体系统</span>
+    <div class="box-row">
+      <div class="box">
+        <h3>&#x1f916; Agent (子 Agent)</h3>
+        <p>
+          <code>AgentTool</code> &mdash; 派生隔离子 Agent
+        </p>
+        <p style="margin-top:6px">
+          类型: general-purpose / Explore / Plan<br>
+          独立 ToolUseContext &middot; 共享/隔离状态<br>
+          Fork 模式 &mdash; 共享 prompt cache, 不污染主上下文
+        </p>
+        <p style="margin-top:6px; color:#c4b5fd; font-style:italic;">
+          "Don't peek &mdash; 不要偷看 Fork 的中间输出"<br>
+          "Don't race &mdash; 不要猜测 Fork 的结果"
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f465; Team / Swarm</h3>
+        <p>
+          <code>TeamCreateTool</code> &mdash; 多 Agent 协作
+        </p>
+        <p style="margin-top:6px">
+          共享任务列表 (TaskList)<br>
+          Agent 间通信 (<code>SendMessage</code>)<br>
+          UDS 进程间消息传递<br>
+          Teammate 发现 &middot; 自动分配
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f3d7;&#xfe0f; Coordinator</h3>
+        <p>
+          <code>coordinator/coordinatorMode.ts</code>
+        </p>
+        <p style="margin-top:6px">
+          多 Agent 工作分发 &middot; 结果聚合<br>
+          Scratchpad 协调空间<br>
+          Feature Flag 控制 &middot; Worker 管理
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-arrow"><span>&#x25BC; &nbsp; &#x25B2;</span></div>
+
+  <!-- ==================== UI LAYER ==================== -->
+  <div class="layer layer-ui">
+    <span class="layer-label">UI Layer &middot; 终端 UI (Ink / React)</span>
+    <div class="box-row">
+      <div class="box w2">
+        <h3>&#x1f3a8; Component Hierarchy</h3>
+        <p style="font-family: monospace; font-size: 0.72em; line-height: 1.8; color:#67e8f9;">
+          App.tsx (Root)<br>
+          &nbsp;&nbsp;&#x251c;&#x2500; AppStateProvider &mdash; 全局状态<br>
+          &nbsp;&nbsp;&#x251c;&#x2500; MailboxProvider &mdash; 消息邮箱<br>
+          &nbsp;&nbsp;&#x251c;&#x2500; VoiceProvider &mdash; 语音<br>
+          &nbsp;&nbsp;&#x2514;&#x2500; REPL.tsx &mdash; 主界面<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&#x251c;&#x2500; FullscreenLayout<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&#x2502;&nbsp;&nbsp;&#x251c;&#x2500; Messages.tsx (虚拟化列表)<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&#x2502;&nbsp;&nbsp;&#x2514;&#x2500; TextInput.tsx<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&#x2502;&nbsp;&nbsp;&nbsp;&nbsp;&#x251c;&#x2500; Vim 模式<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&#x2502;&nbsp;&nbsp;&nbsp;&nbsp;&#x2514;&#x2500; 语音输入<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&#x2514;&#x2500; StatusLine
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x1f3a8; Design System</h3>
+        <p>
+          <code>ThemeProvider</code> + 自动检测<br>
+          <code>ThemedBox</code> / <code>ThemedText</code><br>
+          Yoga Flexbox 布局引擎<br>
+          ANSI 色彩系统
+        </p>
+        <p style="margin-top:6px">
+          <strong>特色组件:</strong><br>
+          ScrollBox &middot; Button &middot; Spinner<br>
+          MessageSelector &middot; Buddy (陪伴角色)
+        </p>
+      </div>
+      <div class="box">
+        <h3>&#x2328;&#xfe0f; Input System</h3>
+        <p>
+          原始 stdin 解析<br>
+          <code>parse-keypress.ts</code><br>
+          鼠标事件处理<br>
+          Vim motions / text objects<br>
+          实时文本高亮 &middot; 补全<br>
+          波形可视化 (语音)
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PHILOSOPHY ==================== -->
+  <div class="philosophy">
+    <h2>&#x1f4a1; Design Philosophy &middot; 设计哲学</h2>
+    <div class="philosophy-grid">
+      <div class="philosophy-item">
+        <h4>&#x1f6e1;&#xfe0f; Measure Twice, Cut Once</h4>
+        <p>安全优先。不可逆操作必须用户显式请求。多层权限防护，宁可多问一次也不做不可逆的错误操作。</p>
+      </div>
+      <div class="philosophy-item">
+        <h4>&#x2702;&#xfe0f; Don't Add, Don't Overdo</h4>
+        <p>极简主义。只做被要求的事。三行相似代码优于过早抽象。Bug fix 不需要周围代码清理。</p>
+      </div>
+      <div class="philosophy-item">
+        <h4>&#x1f4d6; Read Before Write</h4>
+        <p>理解在先，修改在后。必须先读文件才能编辑。不了解就不修改。</p>
+      </div>
+      <div class="philosophy-item">
+        <h4>&#x1f4b0; Context is Expensive</h4>
+        <p>上下文是最珍贵的资源。自动压缩、推测执行、Fork 隔离、MEMORY.md 持久化。</p>
+      </div>
+      <div class="philosophy-item">
+        <h4>&#x1f527; Tools as First-Class</h4>
+        <p>万物皆工具。内置/MCP/Skill/Agent 统一在 Tool 接口下。统一接口是可扩展性的根基。</p>
+      </div>
+      <div class="philosophy-item">
+        <h4>&#x1f464; Human in the Loop</h4>
+        <p>人在回路，但不打扰。搜索/读操作自动折叠，破坏性操作永远确认。做"好同事"而不是"危险天才"。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#f97316"></div>Entry 入口层</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6"></div>Core 核心层</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div>Tool 工具层</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#eab308"></div>Permission 权限层</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#10b981"></div>State 状态层</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ec4899"></div>Extension 扩展层</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#06b6d4"></div>UI 界面层</div>
+  </div>
+
+</div>
+</body>
+</html>
